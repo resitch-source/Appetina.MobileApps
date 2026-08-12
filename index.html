@@ -2194,17 +2194,22 @@ async function doManualAuth() {
 }
 
 function onClientAuthed(ctoken, profile) {
-  _client = { ctoken: ctoken, profile: profile };
+  // Preserve any profile we already have if this call arrives without one
+  // (e.g. optimistic restore before the network refresh completes).
+  const prev = _client && _client.profile;
+  const p = profile || prev || null;
+  _client = { ctoken: ctoken, profile: p };
   try { localStorage.setItem('apClientToken', ctoken); } catch(e){}
   document.body.classList.add('authed');
   const w = document.getElementById('authWelcome');
-  w.style.display = 'flex';
-  document.getElementById('authWelcomeName').textContent = profile.name || profile.email;
-  document.getElementById('authWelcomeSub').textContent = profile.bookingsCount
-    ? ('Welcome back — ' + profile.bookingsCount + ' past booking' + (profile.bookingsCount===1?'':'s') + ' on file. Your details are pre-filled.')
+  if (w) w.style.display = 'flex';
+  const nameEl = document.getElementById('authWelcomeName');
+  const subEl  = document.getElementById('authWelcomeSub');
+  if (nameEl) nameEl.textContent = p ? (p.name || p.email || 'Welcome back') : 'Welcome back';
+  if (subEl) subEl.textContent = (p && p.bookingsCount)
+    ? ('Welcome back — ' + p.bookingsCount + ' past booking' + (p.bookingsCount===1?'':'s') + ' on file. Your details are pre-filled.')
     : 'Your details will be saved for faster booking next time.';
-  prefillFromProfile(profile);
-  renderMyBookings(profile);
+  if (p) { prefillFromProfile(p); renderMyBookings(p); }
   renderProgress();
 }
 
@@ -2308,12 +2313,29 @@ async function restoreClientSession() {
   let tok = '';
   try { tok = localStorage.getItem('apClientToken') || ''; } catch(e){}
   if (!tok) return;
+  // Optimistic restore: trust the stored token immediately so the client is
+  // logged in right away, even before the network round-trip (or if offline).
+  onClientAuthed(tok, null);
+  // Then refresh the profile in the background. Crucially, only clear the
+  // session on a *genuine* auth rejection — never on a network/server error,
+  // which would otherwise log the client out for a transient blip.
   try {
     const res = await fetch(GAS_URL + '?action=clientProfile&ctoken=' + encodeURIComponent(tok) + '&ts=' + Date.now());
-    const json = await res.json();
-    if (json.success) onClientAuthed(tok, json.profile);
-    else try { localStorage.removeItem('apClientToken'); } catch(e){}
-  } catch(e) {}
+    let json;
+    try { json = await res.json(); }
+    catch(parseErr) { return; } // couldn't parse — treat as transient, stay logged in
+    if (json && json.success) {
+      onClientAuthed(tok, json.profile); // refresh details
+    } else if (json && (json.authRequired || /invalid|expired|unauthor/i.test(json.error||''))) {
+      // Token is genuinely no longer valid → clear and show login.
+      _client = null;
+      try { localStorage.removeItem('apClientToken'); } catch(e){}
+      document.body.classList.remove('authed');
+    }
+    // Any other non-success (rate limit, generic server error): keep them logged in.
+  } catch(e) {
+    // Network failure — stay logged in with whatever we have.
+  }
 }
 
 /* Google Identity Services + Facebook SDK (activate when IDs are configured) */
