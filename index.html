@@ -366,10 +366,34 @@ body.authed #authGate{display:none !important;}
     <input class="form-input" type="email" id="authEmail" placeholder="Email" autocomplete="email" style="margin-bottom:0.7rem;"/>
     <input class="form-input" type="password" id="authPass" placeholder="Password (min 6 characters)" autocomplete="current-password" style="margin-bottom:1rem;"/>
     <button class="btn btn-primary" id="authSubmitBtn" style="width:100%;" onclick="doManualAuth()">Sign In</button>
+    <div id="forgotPassLink" style="text-align:center;margin-top:0.7rem;">
+      <a href="#" onclick="showForgotPassword();return false;" style="color:var(--brown);font-size:0.78rem;">🔑 Forgot your password?</a>
+    </div>
     <div id="oauthDivider" style="display:none;text-align:center;color:var(--text-muted);font-size:0.75rem;margin:1rem 0 0.8rem;">— or continue with —</div>
     <div id="gsiBtn" style="display:flex;justify-content:center;margin-bottom:0.6rem;"></div>
     <button id="fbBtnAuth" class="btn btn-secondary" style="display:none;width:100%;background:#1877F2;color:#fff;border-color:#1877F2;" onclick="fbSignIn()">f&nbsp;&nbsp;Continue with Facebook</button>
     <p style="font-size:0.68rem;color:var(--text-muted);text-align:center;margin-top:1rem;">Your details are stored securely and only used for your bookings.</p>
+  </div>
+
+  <!-- FORGOT PASSWORD: request a reset link -->
+  <div id="forgotCard" style="display:none;max-width:420px;margin:0 auto 1rem;background:var(--card,#fff);border:1px solid var(--border);border-radius:8px;padding:1.5rem;">
+    <h3 style="margin:0 0 0.5rem;font-family:'Playfair Display',serif;color:var(--brown);">🔑 Reset Password</h3>
+    <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">Enter your account email and we'll send you a link to create a new password.</p>
+    <div id="forgotErr" style="display:none;border-radius:4px;padding:0.6rem 0.8rem;font-size:0.8rem;margin-bottom:0.9rem;"></div>
+    <input class="form-input" type="email" id="forgotEmail" placeholder="Your account email" autocomplete="email" style="margin-bottom:1rem;"/>
+    <button class="btn btn-primary" id="forgotSubmitBtn" style="width:100%;" onclick="doForgotPassword()">Send reset link</button>
+    <div style="text-align:center;margin-top:0.8rem;"><a href="#" onclick="hideForgotPassword();return false;" style="color:var(--brown);font-size:0.78rem;">← Back to sign in</a></div>
+  </div>
+
+  <!-- SET NEW PASSWORD: shown when the emailed reset link is opened -->
+  <div id="resetCard" style="display:none;max-width:420px;margin:0 auto 1rem;background:var(--card,#fff);border:1px solid var(--border);border-radius:8px;padding:1.5rem;">
+    <h3 style="margin:0 0 0.5rem;font-family:'Playfair Display',serif;color:var(--brown);">🔒 Create New Password</h3>
+    <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">Choose a new password for your account.</p>
+    <div id="resetErr" style="display:none;border-radius:4px;padding:0.6rem 0.8rem;font-size:0.8rem;margin-bottom:0.9rem;"></div>
+    <input class="form-input" type="password" id="resetPass1" placeholder="New password (min 6 characters)" autocomplete="new-password" style="margin-bottom:0.7rem;"/>
+    <input class="form-input" type="password" id="resetPass2" placeholder="Confirm new password" autocomplete="new-password" style="margin-bottom:1rem;"/>
+    <button class="btn btn-primary" id="resetSubmitBtn" style="width:100%;" onclick="doResetPassword()">Update password</button>
+    <div style="text-align:center;margin-top:0.8rem;"><a href="#" onclick="hideResetCard();return false;" style="color:var(--brown);font-size:0.78rem;">Cancel</a></div>
   </div>
   <div id="authWelcome" style="display:none;max-width:820px;margin:0 auto 1rem;background:rgba(201,168,76,0.08);border:1px solid var(--border);border-radius:4px;padding:0.7rem 1rem;font-size:0.85rem;align-items:center;gap:0.6rem;flex-wrap:wrap;">
     <span>👤 <strong id="authWelcomeName"></strong></span>
@@ -2253,6 +2277,86 @@ function authErr(msg) {
   e.textContent = msg || '';
 }
 
+// ── Password reset (client) ──────────────────────────────────
+function smallErr(id, msg, ok) {
+  const e = document.getElementById(id);
+  if (!e) return;
+  e.style.display = msg ? 'block' : 'none';
+  e.textContent = msg || '';
+  e.style.background = ok ? 'rgba(60,160,90,0.08)' : 'rgba(200,60,60,0.08)';
+  e.style.border = '1px solid ' + (ok ? '#3ca05a' : '#c05050');
+  e.style.color = ok ? '#2e7d43' : '#a03535';
+}
+function showForgotPassword() {
+  document.getElementById('authGate').style.display = 'none';
+  document.getElementById('forgotCard').style.display = 'block';
+  smallErr('forgotErr', '');
+  const em = document.getElementById('authEmail').value.trim();
+  if (em) document.getElementById('forgotEmail').value = em;
+}
+function hideForgotPassword() {
+  document.getElementById('forgotCard').style.display = 'none';
+  document.getElementById('authGate').style.display = 'block';
+}
+async function doForgotPassword() {
+  const email = document.getElementById('forgotEmail').value.trim();
+  if (!email) { smallErr('forgotErr', 'Please enter your email.'); return; }
+  const btn = document.getElementById('forgotSubmitBtn');
+  btn.disabled = true; const old = btn.textContent; btn.innerHTML = '<span class="spinner"></span> Sending…';
+  try {
+    const json = await apFetch(GAS_URL + '?action=clientResetRequest&_ua=' + encodeURIComponent(_ua) + '&email=' + encodeURIComponent(email) + '&ts=' + Date.now());
+    // Always a generic success message (no account enumeration).
+    smallErr('forgotErr', json.message || 'If an account exists for that email, a reset link has been sent. Please check your inbox (and spam).', true);
+    document.getElementById('forgotEmail').value = '';
+  } catch(e) {
+    smallErr('forgotErr', e.meaning || e.message);
+    if (e.code) apShowError(e);
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+function hideResetCard() {
+  document.getElementById('resetCard').style.display = 'none';
+  document.getElementById('authGate').style.display = 'block';
+  // Clean the ?reset= param from the URL so refreshes don't reopen it.
+  try { const u = new URL(window.location.href); u.searchParams.delete('reset'); history.replaceState({}, '', u.toString()); } catch(e){}
+}
+let _resetToken = '';
+function maybeShowResetForm() {
+  let tok = '';
+  try { tok = new URLSearchParams(window.location.search).get('reset') || ''; } catch(e){}
+  if (!tok) return;
+  _resetToken = tok;
+  document.getElementById('authGate').style.display = 'none';
+  document.getElementById('resetCard').style.display = 'block';
+  smallErr('resetErr', '');
+}
+async function doResetPassword() {
+  const p1 = document.getElementById('resetPass1').value;
+  const p2 = document.getElementById('resetPass2').value;
+  if (p1.length < 6) { smallErr('resetErr', 'Password must be at least 6 characters.'); return; }
+  if (p1 !== p2) { smallErr('resetErr', 'The two passwords do not match.'); return; }
+  const btn = document.getElementById('resetSubmitBtn');
+  btn.disabled = true; const old = btn.textContent; btn.innerHTML = '<span class="spinner"></span> Updating…';
+  try {
+    const json = await apFetch(GAS_URL + '?action=clientResetConfirm&_ua=' + encodeURIComponent(_ua)
+      + '&rtoken=' + encodeURIComponent(_resetToken) + '&password=' + encodeURIComponent(p1) + '&ts=' + Date.now());
+    if (!json.success) throw new Error(json.error || 'Could not reset password.');
+    smallErr('resetErr', '✓ Password updated! Signing you in…', true);
+    // The reset also returns a session — log the client straight in.
+    if (json.ctoken) {
+      setTimeout(function(){
+        document.getElementById('resetCard').style.display = 'none';
+        try { const u = new URL(window.location.href); u.searchParams.delete('reset'); history.replaceState({}, '', u.toString()); } catch(e){}
+        onClientAuthed(json.ctoken, json.profile || null);
+      }, 900);
+    } else {
+      setTimeout(hideResetCard, 1200);
+    }
+  } catch(e) {
+    smallErr('resetErr', e.meaning || e.message);
+    if (e.code) apShowError(e);
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+
 async function doManualAuth() {
   const email = document.getElementById('authEmail').value.trim();
   const pass = document.getElementById('authPass').value;
@@ -2507,6 +2611,7 @@ function maybeShowFavorites() {
 }
 setAuthTab('login');
 restoreClientSession();
+maybeShowResetForm();
 </script>
 <div id="mapPickerOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:900;align-items:center;justify-content:center;padding:1rem;">
   <div style="background:#fff;border-radius:14px;width:100%;max-width:600px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4);">
