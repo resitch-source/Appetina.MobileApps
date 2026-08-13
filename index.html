@@ -1119,6 +1119,91 @@ function calcCustomPrice() {
 
 // ── AI MENU PRESET ─────────────────────────────────────────────
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzgiIM1LfbujitaT3an4egn1NS9bH5Ll3FmjtiHaohmLNHtl0EV1fuB5W-InqNdUUvI/exec';
+
+// ============================================================
+//  ROBUST API + DIAGNOSTICS
+//  The "Unexpected token '<', <!DOCTYPE" error means the server
+//  returned an HTML PAGE instead of JSON data. That almost never
+//  comes from our code (which always returns JSON) — it comes from
+//  Google's own infrastructure: an outdated deployment, access not
+//  set to "Anyone", a login/redirect page, or a temporary rate
+//  limit. So instead of crashing on JSON.parse, we read the raw
+//  text, detect HTML, explain the real cause, log it, and retry.
+// ============================================================
+const AP_LOG_KEY = 'apDiagLog';
+function apLog(kind, detail) {
+  const entry = { t: new Date().toISOString(), kind: kind, detail: String(detail || '').slice(0, 500) };
+  try {
+    const log = JSON.parse(localStorage.getItem(AP_LOG_KEY) || '[]');
+    log.push(entry); while (log.length > 50) log.shift(); // keep last 50
+    localStorage.setItem(AP_LOG_KEY, JSON.stringify(log));
+  } catch(e){}
+  (kind === 'error' ? console.error : console.log)('[Appetina]', kind, detail);
+}
+// Turn a raw fetch response into { ok, data, error, meaning }.
+async function apParse(res) {
+  let text = '';
+  try { text = await res.text(); } catch(e) { text = ''; }
+  const trimmed = text.trim();
+  // HTML instead of JSON — the classic "<!DOCTYPE" error.
+  if (trimmed.startsWith('<') || trimmed.toLowerCase().startsWith('<!doctype')) {
+    const meaning =
+      'The server sent a web page instead of data. This is a Google Apps Script ' +
+      'setup/availability issue, not your booking content. Most common causes:\n' +
+      '- The Apps Script deployment was not redeployed as a NEW VERSION after the last change.\n' +
+      '- The deployment access setting is not set to Anyone.\n' +
+      '- Google is briefly rate-limiting or the URL is outdated.';
+    return { ok:false, error:'HTML_RESPONSE', meaning, raw: trimmed.slice(0,120) };
+  }
+  if (!trimmed) return { ok:false, error:'EMPTY_RESPONSE', meaning:'The server returned an empty response. Usually temporary  -  retrying helps.' };
+  try {
+    const data = JSON.parse(trimmed);
+    return { ok:true, data };
+  } catch(e) {
+    return { ok:false, error:'BAD_JSON', meaning:'The server reply could not be read as data. Usually temporary.', raw: trimmed.slice(0,120) };
+  }
+}
+// Fetch with automatic retry on transient (HTML/empty/network) failures.
+async function apFetch(url, opts, tries) {
+  tries = tries || 3;
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, opts);
+      const parsed = await apParse(res);
+      if (parsed.ok) return parsed.data;
+      last = parsed;
+      apLog('warn', 'Attempt ' + (i+1) + '/' + tries + ' â†’ ' + parsed.error + ' ' + (parsed.raw||''));
+      // Only retry the transient classes.
+      if (['HTML_RESPONSE','EMPTY_RESPONSE','BAD_JSON'].indexOf(parsed.error) === -1) break;
+    } catch(netErr) {
+      last = { ok:false, error:'NETWORK', meaning:'Could not reach the server - check your internet connection.', raw:netErr.message };
+      apLog('warn', 'Attempt ' + (i+1) + '/' + tries + ' â†’ NETWORK ' + netErr.message);
+    }
+    if (i < tries - 1) await new Promise(r => setTimeout(r, 600 * (i + 1))); // backoff
+  }
+  apLog('error', (last && last.error) + ': ' + (last && last.raw || ''));
+  const err = new Error((last && last.meaning) || 'Request failed');
+  err.code = last && last.error; err.meaning = last && last.meaning;
+  throw err;
+}
+// Friendly popup explaining an error in plain language.
+function apShowError(err) {
+  const meaning = (err && err.meaning) || (err && err.message) || 'Something went wrong.';
+  let box = document.getElementById('apErrorPopup');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'apErrorPopup';
+    box.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,460px);background:#fff;border:1px solid #e2d6bf;border-left:5px solid #c0392b;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:1rem 1.1rem;z-index:99999;font-size:0.86rem;color:#3a2f1f;line-height:1.5;';
+    document.body.appendChild(box);
+  }
+  box.innerHTML = '<div style="font-weight:700;margin-bottom:0.35rem;color:#c0392b;">Please try again</div>'
+    + '<div style="white-space:pre-line;">' + meaning.replace(/</g,'&lt;') + '</div>'
+    + '<div style="margin-top:0.7rem;display:flex;gap:0.5rem;">'
+    + '<button onclick="document.getElementById(\'apErrorPopup\').remove()" style="flex:1;padding:0.5rem;border:none;border-radius:7px;background:#8a6d3b;color:#fff;font-weight:600;cursor:pointer;">OK</button>'
+    + '</div>';
+  box.style.display = 'block';
+}
 let aiPreset = null; // cached AI recommendation
 
 async function loadAIMenuPreset() {
@@ -2185,11 +2270,10 @@ async function doManualAuth() {
     } else {
       url = GAS_URL + '?action=clientLogin&_ua=' + encodeURIComponent(_ua) + '&email=' + encodeURIComponent(email) + '&password=' + encodeURIComponent(pass);
     }
-    const res = await fetch(url + '&ts=' + Date.now());
-    const json = await res.json();
+    const json = await apFetch(url + '&ts=' + Date.now());
     if (!json.success) throw new Error(json.error || 'Sign-in failed.');
     onClientAuthed(json.ctoken, json.profile);
-  } catch(e) { authErr(e.message); }
+  } catch(e) { authErr(e.meaning || e.message); if (e.code) apShowError(e); }
   finally { btn.disabled = false; btn.textContent = old; }
 }
 
@@ -2320,10 +2404,9 @@ async function restoreClientSession() {
   // session on a *genuine* auth rejection — never on a network/server error,
   // which would otherwise log the client out for a transient blip.
   try {
-    const res = await fetch(GAS_URL + '?action=clientProfile&ctoken=' + encodeURIComponent(tok) + '&ts=' + Date.now());
     let json;
-    try { json = await res.json(); }
-    catch(parseErr) { return; } // couldn't parse — treat as transient, stay logged in
+    try { json = await apFetch(GAS_URL + '?action=clientProfile&ctoken=' + encodeURIComponent(tok) + '&ts=' + Date.now()); }
+    catch(parseErr) { return; } // transient (HTML/network/etc) — stay logged in, don't clear
     if (json && json.success) {
       onClientAuthed(tok, json.profile); // refresh details
     } else if (json && (json.authRequired || /invalid|expired|unauthor/i.test(json.error||''))) {
