@@ -2181,6 +2181,7 @@ let SETUP_RATES = [
   { id:'charger', label:'Charger Plates & Dinner Plates',       unit:'guest', market:30,  price:25,  def:true },
   { id:'fine',    label:'Fine Dining Setup (full table styling)',unit:'table', market:120, price:100, def:true },
   { id:'cutlery', label:'Gold Spoon & Fork with Holder',        unit:'guest', market:20,  price:18,  def:true },
+  { id:'chafing', label:'Chafing Dishes with Fuel Gel',         unit:'dish',  market:250, price:200, def:true },
   { id:'tables',  label:'Tables & Chairs with Color Motif Covers',unit:'table', market:300, price:280, def:true },
   { id:'waiter',  label:'Waiters (uniformed, ~5 hrs)',          unit:'waiter', market:600, price:550, def:true }
 ];
@@ -2194,6 +2195,8 @@ function renderSetupItems() {
       <span style="flex:1;">${r.label}</span>
       ${r.id==='waiter'
         ? '<input type="number" id="su_waiterCount" min="1" max="50" value="2" onclick="event.stopPropagation()" oninput="calcSetupPrice()" style="width:56px;padding:0.3rem;border:1px solid var(--border);border-radius:3px;text-align:center;font-family:inherit;"/>'
+        : r.id==='chafing'
+        ? '<input type="number" id="su_chafingCount" min="1" max="60" value="4" onclick="event.stopPropagation()" oninput="this.dataset.userSet=1;calcSetupPrice()" style="width:56px;padding:0.3rem;border:1px solid var(--border);border-radius:3px;text-align:center;font-family:inherit;"/>'
         : ''}
       <span style="font-size:0.76rem;color:var(--brown);font-weight:600;white-space:nowrap;">\u20b1${r.price}/${r.unit}</span>
     </label>`).join('');
@@ -2225,11 +2228,17 @@ function calcSetupPrice() {
     state.pkg.price = 0; checkNext1(); return;
   }
   const tables = Math.ceil(pax/8);
+  // Suggest ~1 chafing dish per 25 guests (min 4) unless the user set it themselves.
+  const chafEl = document.getElementById('su_chafingCount');
+  if (chafEl && !chafEl.dataset.userSet) {
+    chafEl.value = Math.max(4, Math.ceil(pax/25));
+  }
   let total = 0; const lines = [];
   SETUP_RATES.forEach(r => {
     const on = document.getElementById('su_'+r.id);
     if (!on || !on.checked) return;
     let qty = r.unit==='guest' ? pax : r.unit==='table' ? tables
+            : r.unit==='dish' ? Math.max(1, parseInt(document.getElementById('su_chafingCount').value)||1)
             : Math.max(1, parseInt(document.getElementById('su_waiterCount').value)||1);
     const amt = qty * r.price;
     total += amt;
