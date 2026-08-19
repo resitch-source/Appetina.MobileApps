@@ -612,7 +612,7 @@ body.authed #authGate{display:none !important;}
       <div class="details-grid">
         <div class="form-group"><label class="form-label">Client Name *</label><input class="form-input" type="text" id="clientName" placeholder="Full Name" oninput="validateDetails()"/></div>
         <div class="form-group"><label class="form-label">Contact Number *</label><input class="form-input" type="tel" id="clientContact" placeholder="09XX XXX XXXX" oninput="validateDetails()"/></div>
-        <div class="form-group"><label class="form-label">Date of Event *</label><input class="form-input" type="date" id="eventDate" oninput="validateDetails()"/></div>
+        <div class="form-group"><label class="form-label">Date of Event *</label><input class="form-input" type="date" id="eventDate" oninput="validateDetails()" onchange="checkDateAvailability()"/><div id="dateAvailMsg" style="font-size:0.78rem;margin-top:0.35rem;display:none;"></div></div>
         <div class="form-group"><label class="form-label">Time of Event *</label><input class="form-input" type="time" id="eventTime" oninput="validateDetails()"/></div>
         <div class="form-group full-width">
           <label class="form-label">Venue / Address *</label>
@@ -1538,7 +1538,66 @@ function onMotifSelect(sel) {
 function validateDetails() {
   const v = function(id){ return (document.getElementById(id) ? document.getElementById(id).value : '').trim(); };
   const ok = v('clientName') && v('clientContact') && v('eventDate') && v('eventTime') && v('eventVenue') && state.pkg.pax>0 && getMotifValue() && v('occasion');
-  document.getElementById('nextBtn3').disabled = !ok;
+  // Block advancing if the selected date is fully booked.
+  document.getElementById('nextBtn3').disabled = !ok || _dateFull;
+}
+
+// ── Daily-capacity availability check ────────────────────────
+let _dateFull = false;
+async function checkDateAvailability() {
+  const dateEl = document.getElementById('eventDate');
+  const msg = document.getElementById('dateAvailMsg');
+  const date = dateEl ? dateEl.value : '';
+  _dateFull = false;
+  if (!date || !(Number(window._maxBookingsPerDay) > 0)) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
+  if (msg) { msg.style.display = 'block'; msg.style.color = 'var(--text-muted)'; msg.textContent = 'Checking availability…'; }
+  try {
+    const json = await apFetch(GAS_URL + '?action=checkDate&date=' + encodeURIComponent(date) + '&ts=' + Date.now());
+    if (!json || !json.success) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
+    if (json.full) {
+      _dateFull = true;
+      if (msg) { msg.style.display = 'block'; msg.style.color = '#c0392b';
+        msg.innerHTML = '🚫 <strong>This date is fully booked.</strong> Please choose another date.'; }
+      showFullyBookedPopup(json);
+    } else if (typeof json.remaining === 'number' && json.remaining <= 2) {
+      if (msg) { msg.style.display = 'block'; msg.style.color = '#b8860b';
+        msg.innerHTML = '⚠️ Only <strong>' + json.remaining + '</strong> slot' + (json.remaining===1?'':'s') + ' left for this date — book soon!'; }
+    } else {
+      if (msg) { msg.style.display = 'block'; msg.style.color = '#2e7d43'; msg.textContent = '✓ This date is available.'; }
+    }
+  } catch(e) {
+    if (msg) msg.style.display = 'none'; // never block on a check error
+  }
+  validateDetails();
+}
+function showFullyBookedPopup(info) {
+  let box = document.getElementById('fullyBookedOverlay');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'fullyBookedOverlay';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    document.body.appendChild(box);
+  }
+  const dateTxt = (info && info.date) ? info.date : 'this date';
+  box.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:400px;width:100%;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4);">'
+    + '<div style="background:linear-gradient(135deg,#c0392b,#8B4513);color:#fff;padding:26px 20px;text-align:center;">'
+    + '<div style="font-size:2.6rem;">📅</div><h2 style="margin:8px 0 0;font-size:1.3rem;">Fully Booked</h2></div>'
+    + '<div style="padding:22px 24px;text-align:center;color:#3a2f1f;">'
+    + '<p style="margin:0 0 12px;line-height:1.6;"><strong>' + dateTxt + '</strong> already has the maximum number of confirmed events'
+    + ((info && info.max) ? ' (' + info.max + ')' : '') + ', so we can no longer accept bookings for that day.</p>'
+    + '<p style="margin:0 0 18px;color:#8a7050;font-size:0.9rem;">Please pick another date — we\'d still love to cater your event! 💛</p>'
+    + '<button onclick="closeFullyBooked()" style="background:#8B4513;color:#fff;border:none;padding:12px 32px;border-radius:8px;font-weight:700;font-size:1rem;cursor:pointer;">Choose another date</button>'
+    + '</div></div>';
+  box.style.display = 'flex';
+}
+function closeFullyBooked() {
+  const box = document.getElementById('fullyBookedOverlay');
+  if (box) box.style.display = 'none';
+  const el = document.getElementById('eventDate');
+  if (el) { el.value = ''; el.focus(); }
+  _dateFull = false;
+  const msg = document.getElementById('dateAvailMsg'); if (msg) msg.style.display = 'none';
+  validateDetails();
 }
 
 /* STEP 4 TERMS */
@@ -1801,6 +1860,16 @@ async function uploadToCloudinary(file, ref) {
 
 async function submitBooking() {
   const btn = document.getElementById('submitBtn');
+  // Final capacity re-check (the day may have filled while the client browsed).
+  if (Number(window._maxBookingsPerDay) > 0) {
+    const dv = (document.getElementById('eventDate')||{}).value || '';
+    if (dv) {
+      try {
+        const chk = await apFetch(GAS_URL + '?action=checkDate&date=' + encodeURIComponent(dv) + '&ts=' + Date.now());
+        if (chk && chk.success && chk.full) { showFullyBookedPopup(chk); return; }
+      } catch(e) { /* if the check fails, proceed; the server still guards */ }
+    }
+  }
   btn.innerHTML = '<span class="spinner"></span> Submitting\u2026';
   btn.disabled = true;
   const ref = 'APT-'+Date.now().toString(36).toUpperCase().slice(-6);
@@ -2022,6 +2091,7 @@ async function loadConfig() {
     }
     if (json.authProviders) initAuthProviders(json.authProviders);
     if (json.brand) applyBookingBrand(json.brand);
+    window._maxBookingsPerDay = Number(json.maxBookingsPerDay) || 0;
     renderPackages(json.packages || []);
     if (json.addonPrice) window._addonPricePerHead = json.addonPrice;
     if (json.menus) {
