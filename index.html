@@ -1900,21 +1900,30 @@ async function uploadToCloudinary(file, ref) {
   return json.secure_url;
 }
 
+let _submitting = false;   // blocks double-taps: one booking per tap sequence
+let _submitBtnOrig = '';
 async function submitBooking() {
+  if (_submitting) return;
+  _submitting = true;
   const btn = document.getElementById('submitBtn');
-  // Final capacity re-check (the day may have filled while the client browsed).
+  if (!_submitBtnOrig) _submitBtnOrig = btn.innerHTML;
+  const btnLabel = _submitBtnOrig;
+  btn.disabled = true;
+  const resetSubmit = () => { _submitting = false; btn.disabled = false; btn.innerHTML = btnLabel; };
+  // Final capacity re-check (the day may have filled, or been blocked, while the client browsed).
   {
     const dv = (document.getElementById('eventDate')||{}).value || '';
     if (dv) {
       try {
         const chk = await apFetch(GAS_URL + '?action=checkDate&date=' + encodeURIComponent(dv) + '&ts=' + Date.now());
-        if (chk && chk.success && chk.full) { showFullyBookedPopup(chk); return; }
+        if (chk && chk.success && chk.full) { _dateFull = true; resetSubmit(); showFullyBookedPopup(chk); return; }
       } catch(e) { /* if the check fails, proceed; the server still guards */ }
     }
   }
   btn.innerHTML = '<span class="spinner"></span> Submitting\u2026';
-  btn.disabled = true;
-  const ref = 'APT-'+Date.now().toString(36).toUpperCase().slice(-6);
+  // One reference per booking attempt: a retry re-sends the SAME ref, so the
+  // server recognises it and never saves the booking twice.
+  const ref = state.pendingRef || (state.pendingRef = 'APT-'+Date.now().toString(36).toUpperCase().slice(-6));
   state.bookingRef = ref;
   const addons = getAddonOrders();
   const addonTotal = addons.reduce((s,o)=>s+o.price,0);
@@ -1968,17 +1977,34 @@ async function submitBooking() {
 
   // ── 2. Send booking data + receipt URL to Google Apps Script ──
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzgiIM1LfbujitaT3an4egn1NS9bH5Ll3FmjtiHaohmLNHtl0EV1fuB5W-InqNdUUvI/exec';
+  let serverRes = null;
   try {
     btn.innerHTML = '<span class="spinner"></span> Saving booking\u2026';
     console.log('Sending to GAS — receiptUrl:', data.receiptUrl || '(none)');
     console.log('Full data:', JSON.stringify(data).substring(0, 300));
     const params = new URLSearchParams({ action: 'newBooking', data: JSON.stringify(data) });
-    await fetch(SCRIPT_URL + '?' + params.toString(), { method: 'GET', mode: 'no-cors' });
-    console.log('GAS fetch sent');
-  } catch(e) { console.warn('Sheets error:', e); }
+    // Safe to retry: the server ignores a booking it has already saved.
+    serverRes = await apFetch(SCRIPT_URL + '?' + params.toString(), undefined, 2);
+    console.log('GAS response:', serverRes);
+  } catch(e) { console.warn('Booking response unreadable (assuming it was sent):', e); }
+
+  // The server refused (e.g. the date is blocked / fully booked): do NOT show success.
+  if (serverRes && serverRes.success === false) {
+    resetSubmit();
+    if (serverRes.fullyBooked) {
+      _dateFull = true;
+      showFullyBookedPopup(serverRes);
+      try { validateDetails(); } catch(_e) {}
+    } else {
+      showToast('\u26a0\ufe0f ' + (serverRes.error || 'Could not save your booking. Please try again.'), 'red');
+    }
+    return;
+  }
+  // If the server recognised an earlier copy, show that booking's reference.
+  const shownRef = (serverRes && serverRes.ref) ? String(serverRes.ref) : ref;
 
   // ── 3. Show success screen ───────────────────────────────────
-  document.getElementById('bookingRefDisplay').textContent = ref;
+  document.getElementById('bookingRefDisplay').textContent = shownRef;
   document.getElementById('progressBar').style.display = 'none';
   document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
   document.getElementById('panel-6').classList.add('active');
