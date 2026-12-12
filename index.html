@@ -303,6 +303,19 @@ body:not(.authed) #progressBar, body:not(.authed) .booking-card:not(#authGate){d
 body.authed #authGate{display:none !important;}
 #authTabs .btn.active-tab{background:var(--brown);color:#fff;border-color:var(--brown);}
 /* =================== end RESPONSIVE v2 =================== */
+
+/* CUSTOMER SERVICE GUIDE (welcome + step guidance) */
+.cs-guide{display:none;align-items:flex-start;gap:0.7rem;max-width:820px;margin:0 auto 1.1rem;background:linear-gradient(135deg,#FFF8E7,#FDF9F2);border:1px solid var(--border);border-left:4px solid var(--gold);border-radius:10px;padding:0.8rem 1rem;box-shadow:0 6px 20px rgba(60,35,15,0.08);}
+.cs-guide-avatar{flex:0 0 auto;width:36px;height:36px;border-radius:50%;background:var(--brown);color:var(--gold-light);display:flex;align-items:center;justify-content:center;font-size:1rem;}
+.cs-guide-body{flex:1;min-width:0;}
+.cs-guide-title{font-family:'Cormorant Garamond',serif;font-size:1.05rem;color:var(--brown);font-weight:600;}
+.cs-guide-text{font-size:0.85rem;color:var(--text);line-height:1.55;margin-top:0.2rem;}
+.cs-guide-actions{margin-top:0.4rem;font-size:0.72rem;}
+.cs-guide-actions a{color:var(--brown);text-decoration:underline;}
+.cs-guide-close{background:none;border:none;font-size:1.2rem;color:var(--text-muted);cursor:pointer;line-height:1;padding:0.1rem 0.3rem;}
+.cs-guide-voice{background:none;border:1px solid var(--gold);color:var(--brown);border-radius:20px;padding:0.2rem 0.7rem;font-size:0.72rem;cursor:pointer;margin-right:0.5rem;font-family:inherit;}
+.cs-guide-voice[aria-pressed="true"]{background:var(--brown);color:var(--gold-light);}
+@media (max-width:480px){.cs-guide{margin-left:0.5rem;margin-right:0.5rem;}}
 </style>
 </head>
 <body>
@@ -349,6 +362,15 @@ body.authed #authGate{display:none !important;}
   <div class="section-label">Start Your Journey</div>
   <h2 class="section-title">Book Your Catering</h2>
   <p class="section-sub">Follow the simple steps below to customize your package, choose your menu, and secure your date.</p>
+  <div class="cs-guide" id="csGuide" role="status" aria-live="polite">
+    <div class="cs-guide-avatar" aria-hidden="true">💬</div>
+    <div class="cs-guide-body">
+      <div class="cs-guide-title" id="csGuideTitle"></div>
+      <div class="cs-guide-text" id="csGuideText"></div>
+      <div class="cs-guide-actions"><button type="button" class="cs-guide-voice" id="csVoiceBtn" aria-pressed="false" onclick="csGuideVoiceToggle()">🔊 Read aloud: Off</button><a href="#" onclick="csGuideOff();return false;">Hide guide for this visit</a></div>
+    </div>
+    <button type="button" class="cs-guide-close" aria-label="Dismiss guide" onclick="csGuideHide();">&times;</button>
+  </div>
   <div id="authGate" class="booking-card" style="max-width:460px;">
     <div style="text-align:center;margin-bottom:1.2rem;">
       <div style="font-family:'Cormorant Garamond',serif;font-size:1.7rem;color:var(--brown);">Sign in to Book</div>
@@ -1081,6 +1103,7 @@ function goToStep(n) {
   if (n===3) syncStep3();
   if (n===4) resetTermsGate();
   if (n===5) updatePaymentDisplay();
+  csGuideStep(n);
 }
 
 /* STEP 1 */
@@ -1549,21 +1572,38 @@ async function checkDateAvailability() {
   const msg = document.getElementById('dateAvailMsg');
   const date = dateEl ? dateEl.value : '';
   _dateFull = false;
-  if (!date || !(Number(window._maxBookingsPerDay) > 0)) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
-  if (msg) { msg.style.display = 'block'; msg.style.color = 'var(--text-muted)'; msg.textContent = 'Checking availability…'; }
+  if (!date) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
+  // Always ask the server — it is the source of truth for the daily limit.
+  // (Don't gate on the cached config value, which may be stale/absent.)
+  if (msg) { msg.style.display = 'block'; msg.style.color = 'var(--text-muted)';
+    msg.innerHTML = '<span class="spinner" style="width:12px;height:12px;border-width:2px;vertical-align:-1px;"></span> Checking availability…'; }
   try {
     const json = await apFetch(GAS_URL + '?action=checkDate&date=' + encodeURIComponent(date) + '&ts=' + Date.now());
     if (!json || !json.success) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
+    // Date manually blocked by the admin: always shown as fully booked,
+    // even when no daily limit is configured.
+    if (json.blocked) {
+      _dateFull = true;
+      if (msg) { msg.style.display = 'block'; msg.style.color = '#c0392b';
+        msg.innerHTML = '<span style="display:inline-block;background:#c0392b;color:#fff;padding:3px 10px;border-radius:12px;font-size:0.74rem;font-weight:700;">🚫 FULLY BOOKED</span> &nbsp;This date is fully booked. Please choose another date.'; }
+      showFullyBookedPopup(json);
+      validateDetails();
+      return;
+    }
+    // Feature off (no limit configured): show nothing, allow booking.
+    if (json.unlimited || !(Number(json.max) > 0)) { if (msg) msg.style.display = 'none'; validateDetails(); return; }
+    const pill = (bg, txt) => '<span style="display:inline-block;background:' + bg + ';color:#fff;padding:3px 10px;border-radius:12px;font-size:0.74rem;font-weight:700;">' + txt + '</span>';
     if (json.full) {
       _dateFull = true;
       if (msg) { msg.style.display = 'block'; msg.style.color = '#c0392b';
-        msg.innerHTML = '🚫 <strong>This date is fully booked.</strong> Please choose another date.'; }
+        msg.innerHTML = pill('#c0392b', '🚫 FULLY BOOKED') + ' &nbsp;This date has reached its ' + json.max + '-event limit. Please choose another date.'; }
       showFullyBookedPopup(json);
     } else if (typeof json.remaining === 'number' && json.remaining <= 2) {
       if (msg) { msg.style.display = 'block'; msg.style.color = '#b8860b';
-        msg.innerHTML = '⚠️ Only <strong>' + json.remaining + '</strong> slot' + (json.remaining===1?'':'s') + ' left for this date — book soon!'; }
+        msg.innerHTML = pill('#e08e0b', '⚠️ ' + json.remaining + ' SLOT' + (json.remaining===1?'':'S') + ' LEFT') + ' &nbsp;Book soon to secure this date!'; }
     } else {
-      if (msg) { msg.style.display = 'block'; msg.style.color = '#2e7d43'; msg.textContent = '✓ This date is available.'; }
+      if (msg) { msg.style.display = 'block'; msg.style.color = '#2e7d43';
+        msg.innerHTML = pill('#2e9e5b', '✓ AVAILABLE') + ' &nbsp;' + json.remaining + ' of ' + json.max + ' slots open for this date.'; }
     }
   } catch(e) {
     if (msg) msg.style.display = 'none'; // never block on a check error
@@ -1583,8 +1623,10 @@ function showFullyBookedPopup(info) {
     + '<div style="background:linear-gradient(135deg,#c0392b,#8B4513);color:#fff;padding:26px 20px;text-align:center;">'
     + '<div style="font-size:2.6rem;">📅</div><h2 style="margin:8px 0 0;font-size:1.3rem;">Fully Booked</h2></div>'
     + '<div style="padding:22px 24px;text-align:center;color:#3a2f1f;">'
-    + '<p style="margin:0 0 12px;line-height:1.6;"><strong>' + dateTxt + '</strong> already has the maximum number of confirmed events'
-    + ((info && info.max) ? ' (' + info.max + ')' : '') + ', so we can no longer accept bookings for that day.</p>'
+    + ((info && info.blocked)
+        ? '<p style="margin:0 0 12px;line-height:1.6;"><strong>' + dateTxt + '</strong> is fully booked, so we can no longer accept bookings for that day.</p>'
+        : '<p style="margin:0 0 12px;line-height:1.6;"><strong>' + dateTxt + '</strong> already has the maximum number of confirmed events'
+          + ((info && info.max) ? ' (' + info.max + ')' : '') + ', so we can no longer accept bookings for that day.</p>')
     + '<p style="margin:0 0 18px;color:#8a7050;font-size:0.9rem;">Please pick another date — we\'d still love to cater your event! 💛</p>'
     + '<button onclick="closeFullyBooked()" style="background:#8B4513;color:#fff;border:none;padding:12px 32px;border-radius:8px;font-weight:700;font-size:1rem;cursor:pointer;">Choose another date</button>'
     + '</div></div>';
@@ -1861,7 +1903,7 @@ async function uploadToCloudinary(file, ref) {
 async function submitBooking() {
   const btn = document.getElementById('submitBtn');
   // Final capacity re-check (the day may have filled while the client browsed).
-  if (Number(window._maxBookingsPerDay) > 0) {
+  {
     const dv = (document.getElementById('eventDate')||{}).value || '';
     if (dv) {
       try {
@@ -2342,6 +2384,139 @@ let _authMode = 'login';
 let _client = null;   // { ctoken, profile }
 let _authProviders = { google:'', facebook:'' };
 
+/* CUSTOMER SERVICE GUIDE: friendly welcome and step-by-step guidance */
+const CS_GUIDE_MSGS = {
+  welcome:  { title: "Welcome to Appetina!", text: "I'm here to guide you step by step. Start by signing in, or create an account so your details are saved for faster bookings next time." },
+  login:    { title: "Welcome back!", text: "Enter your email and password to sign in. Forgot your password? Use the Forgot password link on this form and we will email you a reset link." },
+  register: { title: "Nice to meet you!", text: "Create your account with your full name, phone number, email and a password. Your details are saved, so future bookings take just a few taps." },
+  signedin: { title: "You are signed in.", text: "Let's plan your event. Pick an event type and package to begin. Your saved details will be filled in as we go." },
+  done:     { title: "All done!", text: "Your booking is submitted. Keep your booking reference handy and watch for our confirmation message." }
+};
+const CS_STEP_NAMES = { 1: 'Package', 2: 'Menu', 3: 'Details', 4: 'Terms', 5: 'Payment' };
+const CS_STEP_TEXT = {
+  1: "Choose your event type and package. The date status shows whether your day still has slots left.",
+  2: "Choose the dishes for each category. Take your time, and our team can still help you adjust the menu before confirming.",
+  3: "Enter your event date, venue and guest count. The status under the date shows if that day is fully booked or how many slots remain.",
+  4: "Read the terms and tick the box to agree. This protects both you and us.",
+  5: "Pay your reservation fee and upload your payment receipt to complete your booking."
+};
+
+let _csVoiceOn = false;
+try { _csVoiceOn = localStorage.getItem('csGuideVoice') === '1'; } catch(e) {}
+let _csVoiceList = [];
+let _csVoiceUnlocked = false;
+let _csPendingSpeech = null;
+const _csHasSpeech = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
+
+function csRefreshVoices() {
+  try { _csVoiceList = window.speechSynthesis.getVoices() || []; } catch(e) { _csVoiceList = []; }
+}
+if (_csHasSpeech) {
+  csRefreshVoices();
+  // Chrome (and some Android browsers) load the voice list asynchronously;
+  // it can be empty on the very first call, so refresh once it's ready.
+  try { window.speechSynthesis.onvoiceschanged = csRefreshVoices; } catch(e) {}
+}
+
+// Mobile Safari/Chrome only allow speechSynthesis.speak() to produce sound
+// when it is called synchronously inside a real user gesture (tap/click).
+// Our automatic guide messages often fire after an "await" (e.g. right
+// after sign-in), which breaks that chain and makes the voice silently do
+// nothing. So we "unlock" the speech engine on the very first tap anywhere
+// on the page with a near-silent utterance, and from then on normal
+// speak() calls work even outside a direct gesture.
+function csUnlockSpeech() {
+  if (_csVoiceUnlocked || !_csHasSpeech) return;
+  _csVoiceUnlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0.01;
+    u.onend = function(){ if (_csPendingSpeech) { const t = _csPendingSpeech; _csPendingSpeech = null; csSpeak(t); } };
+    window.speechSynthesis.speak(u);
+  } catch(e) {}
+}
+if (_csHasSpeech) {
+  ['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+    document.addEventListener(ev, csUnlockSpeech, { once: true, passive: true });
+  });
+}
+
+function csVoiceLabel() {
+  const b = document.getElementById('csVoiceBtn');
+  if (!b) return;
+  b.setAttribute('aria-pressed', _csVoiceOn ? 'true' : 'false');
+  b.textContent = '🔊 Read aloud: ' + (_csVoiceOn ? 'On' : 'Off');
+}
+function csSpeak(text) {
+  if (!_csVoiceOn || !_csHasSpeech) return;
+  // If the engine isn't unlocked yet (no tap has happened on the page),
+  // queue this message so it plays as soon as the unlock utterance ends.
+  if (!_csVoiceUnlocked) { _csPendingSpeech = text; csUnlockSpeech(); return; }
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if (!_csVoiceList.length) csRefreshVoices();
+    const pick = _csVoiceList.find(v => /^en/i.test(v.lang) && /female|samantha|zira|aria|jenny|google us english/i.test(v.name))
+              || _csVoiceList.find(v => /^en/i.test(v.lang));
+    if (pick) u.voice = pick;
+    u.lang = (pick && pick.lang) || 'en-US';
+    u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
+    window.speechSynthesis.speak(u);
+  } catch(e) {}
+}
+function csStopSpeech() {
+  _csPendingSpeech = null;
+  try { if (_csHasSpeech) window.speechSynthesis.cancel(); } catch(e) {}
+}
+function csGuideVoiceToggle() {
+  _csVoiceOn = !_csVoiceOn;
+  try { localStorage.setItem('csGuideVoice', _csVoiceOn ? '1' : '0'); } catch(e) {}
+  csVoiceLabel();
+  if (_csVoiceOn) {
+    // Button press is itself a user gesture, so this also unlocks the engine
+    csUnlockSpeech();
+    const t = document.getElementById('csGuideTitle'), x = document.getElementById('csGuideText');
+    if (t && x && t.textContent) csSpeak(t.textContent + '. ' + x.textContent);
+  } else csStopSpeech();
+}
+function csGuideShow(title, text) {
+  const el = document.getElementById('csGuide');
+  if (!el) return;
+  let off = false;
+  try { off = sessionStorage.getItem('csGuideOff') === '1'; } catch(e) {}
+  if (off) { el.style.display = 'none'; return; }
+  document.getElementById('csGuideTitle').textContent = title;
+  document.getElementById('csGuideText').textContent = text;
+  el.style.display = 'flex';
+  csVoiceLabel();
+  csSpeak(title + '. ' + text);
+}
+function csGuideHide() {
+  const el = document.getElementById('csGuide');
+  if (el) el.style.display = 'none';
+  csStopSpeech();
+}
+function csGuideOff() {
+  try { sessionStorage.setItem('csGuideOff', '1'); } catch(e) {}
+  csGuideHide();
+}
+function csGuide(key, profile) {
+  const m = CS_GUIDE_MSGS[key];
+  if (!m) { csGuideHide(); return; }
+  let title = m.title;
+  if (key === 'signedin' && profile && profile.name) title = 'Welcome back, ' + profile.name + '!';
+  csGuideShow(title, m.text);
+}
+function csGuideStep(n) {
+  if (n === 6) { csGuide('done'); return; }
+  // Setup-only bookings skip the Menu step, so the display numbering shifts
+  const skipMenu = !!(state.pkg && state.pkg.setupOnly);
+  const total = skipMenu ? 4 : 5;
+  const disp = skipMenu && n > 2 ? n - 1 : n;
+  if (!CS_STEP_NAMES[n]) { csGuideHide(); return; }
+  csGuideShow('Step ' + disp + ' of ' + total + ': ' + CS_STEP_NAMES[n], CS_STEP_TEXT[n]);
+}
+
 function setAuthTab(mode) {
   _authMode = mode;
   document.getElementById('authRegFields').style.display = mode==='register' ? 'block' : 'none';
@@ -2349,6 +2524,7 @@ function setAuthTab(mode) {
   document.getElementById('authTabLogin').classList.toggle('active-tab', mode==='login');
   document.getElementById('authTabReg').classList.toggle('active-tab', mode==='register');
   authErr('');
+  csGuide(mode==='register' ? 'register' : 'login');
 }
 function authErr(msg) {
   const e = document.getElementById('authErr');
@@ -2478,6 +2654,7 @@ function onClientAuthed(ctoken, profile) {
     : 'Your details will be saved for faster booking next time.';
   if (p) { prefillFromProfile(p); renderMyBookings(p); }
   renderProgress();
+  if (state.step === 1) csGuide('signedin', p);
 }
 
 function renderMyBookings(profile) {
@@ -2689,6 +2866,7 @@ function maybeShowFavorites() {
     + '<br><em style="color:var(--gold);font-size:0.73rem;">' + (p.recommendation||'') + '</em>';
 }
 setAuthTab('login');
+if (!document.body.classList.contains('authed')) csGuide('welcome');
 restoreClientSession();
 maybeShowResetForm();
 </script>
