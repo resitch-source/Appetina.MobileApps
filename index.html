@@ -316,6 +316,49 @@ body.authed #authGate{display:none !important;}
 .cs-guide-voice{background:none;border:1px solid var(--gold);color:var(--brown);border-radius:20px;padding:0.2rem 0.7rem;font-size:0.72rem;cursor:pointer;margin-right:0.5rem;font-family:inherit;}
 .cs-guide-voice[aria-pressed="true"]{background:var(--brown);color:var(--gold-light);}
 @media (max-width:480px){.cs-guide{margin-left:0.5rem;margin-right:0.5rem;}}
+
+/* AVAILABILITY CALENDAR (blocked / fully booked days) */
+.avail-cal{margin-top:0.7rem;background:var(--cream);border:1px solid var(--border);border-radius:10px;padding:0.6rem 0.6rem 0.5rem;max-width:340px;}
+.ac-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem;}
+.ac-title{font-family:'Cormorant Garamond',serif;font-size:1.05rem;font-weight:600;color:var(--brown);}
+.ac-nav{width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:#fff;color:var(--brown);font-size:1.1rem;line-height:1;cursor:pointer;}
+.ac-nav:disabled{opacity:0.35;cursor:default;}
+.ac-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}
+.ac-dow{font-size:0.62rem;text-align:center;color:var(--text-muted);letter-spacing:0.05em;padding:2px 0;}
+.ac-day{aspect-ratio:1/1;min-height:32px;border-radius:7px;border:1px solid transparent;background:#fff;color:var(--text);font-size:0.8rem;font-family:inherit;cursor:pointer;padding:0;}
+.ac-day:hover:not(.ac-past):not(.ac-full){border-color:var(--gold);}
+.ac-past{background:transparent;color:#b9ada0;cursor:default;}
+.ac-full{background:#f9d6d2;color:#b03a2e;border-color:#e6a8a1;cursor:not-allowed;text-decoration:line-through;}
+.ac-today{box-shadow:inset 0 0 0 1.5px var(--gold);}
+.ac-sel{background:var(--brown);color:var(--gold-light);border-color:var(--brown);}
+.ac-legend{display:flex;gap:0.8rem;flex-wrap:wrap;margin-top:0.5rem;font-size:0.68rem;color:var(--text-muted);}
+.ac-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;}
+.ac-note{margin-top:0.45rem;font-size:0.76rem;color:#b03a2e;min-height:1em;}
+
+/* ── My Bookings: details card + payment attachment ── */
+.mb-card{background:#fff;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.mb-head{padding:.7rem .9rem;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;}
+.mb-btns{display:flex;gap:.4rem;flex:1 1 100%;}
+.mb-btns .mb-btn,.mb-btns .btn{flex:1;width:auto;white-space:nowrap;text-align:center;}
+.mb-btn{padding:.45rem .85rem;font-size:.8rem;border-radius:6px;cursor:pointer;border:1px solid var(--gold);background:#fff;color:var(--brown);font-weight:600;font-family:inherit;}
+.mb-btn:hover{background:rgba(201,168,76,.12);}
+.mb-detail{display:none;border-top:1px solid var(--border);padding:.8rem .9rem 1rem;background:var(--warm-white);}
+.mb-card.open .mb-detail{display:block;}
+.mb-sec{font-family:'Cormorant Garamond',serif;font-size:1.02rem;color:var(--brown);margin:.85rem 0 .35rem;border-bottom:1px solid var(--border);padding-bottom:.2rem;}
+.mb-sec:first-child{margin-top:0;}
+.mb-grid{display:grid;grid-template-columns:minmax(96px,34%) 1fr;gap:.28rem .8rem;font-size:.82rem;}
+.mb-grid dt{color:var(--text-muted);margin:0;}
+.mb-grid dd{margin:0;color:var(--text);word-break:break-word;}
+.mb-money{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.2rem;}
+.mb-money div{flex:1;min-width:92px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;text-align:center;}
+.mb-money b{display:block;font-size:.95rem;color:var(--brown);}
+.mb-money span{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;}
+.mb-pay{background:#fff;border:1px dashed var(--gold);border-radius:8px;padding:.7rem .8rem;}
+.mb-pay.locked{border-color:var(--border);background:rgba(0,0,0,.02);color:var(--text-muted);font-size:.82rem;}
+.mb-thumbs{display:flex;gap:.4rem;flex-wrap:wrap;margin:.45rem 0;}
+.mb-thumbs a{display:block;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--border);}
+.mb-thumbs img{width:100%;height:100%;object-fit:cover;display:block;}
+.mb-msg{font-size:.78rem;margin-top:.4rem;min-height:1em;}
 </style>
 </head>
 <body>
@@ -425,7 +468,7 @@ body.authed #authGate{display:none !important;}
   <div id="myBookingsPanel" style="display:none;max-width:820px;margin:0 auto 1.25rem;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;flex-wrap:wrap;gap:0.4rem;">
       <div style="font-family:'Cormorant Garamond',serif;font-size:1.2rem;color:var(--brown);">📋 My Bookings</div>
-      <span style="font-size:0.72rem;color:var(--text-muted);">Tap <strong>Repeat</strong> to reuse a booking's details with a new date.</span>
+      <span style="font-size:0.72rem;color:var(--text-muted);">Tap <strong>View details</strong> to see everything. When a booking is <strong>Confirmed</strong>, you can attach your payment here. <a href="#" onclick="mbRefresh();return false;" style="color:var(--brown);">↻ Refresh</a></span>
     </div>
     <div id="myBookingsList" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
   </div>
@@ -634,7 +677,7 @@ body.authed #authGate{display:none !important;}
       <div class="details-grid">
         <div class="form-group"><label class="form-label">Client Name *</label><input class="form-input" type="text" id="clientName" placeholder="Full Name" oninput="validateDetails()"/></div>
         <div class="form-group"><label class="form-label">Contact Number *</label><input class="form-input" type="tel" id="clientContact" placeholder="09XX XXX XXXX" oninput="validateDetails()"/></div>
-        <div class="form-group"><label class="form-label">Date of Event *</label><input class="form-input" type="date" id="eventDate" oninput="validateDetails()" onchange="checkDateAvailability()"/><div id="dateAvailMsg" style="font-size:0.78rem;margin-top:0.35rem;display:none;"></div></div>
+        <div class="form-group"><label class="form-label">Date of Event *</label><input class="form-input" type="date" id="eventDate" oninput="validateDetails()" onchange="checkDateAvailability()"/><div id="dateAvailMsg" style="font-size:0.78rem;margin-top:0.35rem;display:none;"></div><div class="avail-cal" id="availCal" aria-label="Availability calendar"></div></div>
         <div class="form-group"><label class="form-label">Time of Event *</label><input class="form-input" type="time" id="eventTime" oninput="validateDetails()"/></div>
         <div class="form-group full-width">
           <label class="form-label">Venue / Address *</label>
@@ -1103,6 +1146,7 @@ function goToStep(n) {
   if (n===3) syncStep3();
   if (n===4) resetTermsGate();
   if (n===5) updatePaymentDisplay();
+  if (n === 3) { try { availCalLoad(); } catch (_e) {} }
   csGuideStep(n);
 }
 
@@ -1611,6 +1655,7 @@ async function checkDateAvailability() {
   validateDetails();
 }
 function showFullyBookedPopup(info) {
+  try { availCalMark(info && info.date, !!(info && info.blocked)); } catch (_e) {}
   let box = document.getElementById('fullyBookedOverlay');
   if (!box) {
     box = document.createElement('div');
@@ -2095,6 +2140,96 @@ function showToast(msg, type) {
 /* INIT */
 renderProgress();
 document.getElementById('eventDate').min = new Date().toISOString().split('T')[0];
+
+/* ===== AVAILABILITY CALENDAR: shows blocked and fully booked days ===== */
+const _avail = { blocked: {}, full: {} };
+let _calY = 0, _calM = 0, _calNoteTimer = null;
+function availKey(y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function availToday() { const t = new Date(); return availKey(t.getFullYear(), t.getMonth(), t.getDate()); }
+function availLabel(key) {
+  const p = key.split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+async function availCalLoad() {
+  try {
+    const j = await apFetch(GAS_URL + '?action=unavailableDates&ts=' + Date.now());
+    if (j && j.success) {
+      _avail.blocked = {}; _avail.full = {};
+      (j.blocked || []).forEach(k => { _avail.blocked[k] = 1; });
+      (j.full || []).forEach(k => { _avail.full[k] = 1; });
+    }
+  } catch (e) { /* older backend: the calendar still works; a date is checked when picked */ }
+  availCalRender();
+}
+// Called when the server tells us a date is unavailable, so the calendar always agrees with it
+function availCalMark(key, blocked) {
+  if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+  (blocked ? _avail.blocked : _avail.full)[key] = 1;
+  availCalRender();
+}
+function availCalSync() {
+  const v = (document.getElementById('eventDate') || {}).value || '';
+  const m = v.match(/^(\d{4})-(\d{2})-\d{2}$/);
+  if (m) { _calY = +m[1]; _calM = +m[2] - 1; }
+  availCalRender();
+}
+function availCalNav(delta) {
+  const d = new Date(_calY, _calM + delta, 1);
+  _calY = d.getFullYear(); _calM = d.getMonth();
+  availCalRender();
+}
+function availCalPick(key) {
+  if (_avail.blocked[key] || _avail.full[key]) {
+    const note = document.getElementById('acNote');
+    if (note) {
+      note.textContent = '🚫 ' + availLabel(key) + ' is fully booked. Please choose another date.';
+      clearTimeout(_calNoteTimer);
+      _calNoteTimer = setTimeout(() => { const n = document.getElementById('acNote'); if (n) n.textContent = ''; }, 5000);
+    }
+    return;
+  }
+  const el = document.getElementById('eventDate');
+  if (!el) return;
+  el.value = key;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function availCalRender() {
+  const box = document.getElementById('availCal');
+  if (!box) return;
+  const now = new Date();
+  if (!_calY) { _calY = now.getFullYear(); _calM = now.getMonth(); }
+  const first = new Date(_calY, _calM, 1);
+  const days = new Date(_calY, _calM + 1, 0).getDate();
+  const todayK = availToday();
+  const sel = (document.getElementById('eventDate') || {}).value || '';
+  const monthsAhead = (_calY - now.getFullYear()) * 12 + _calM - now.getMonth();
+  let h = '<div class="ac-head">'
+    + '<button type="button" class="ac-nav" onclick="availCalNav(-1)" aria-label="Previous month"' + (monthsAhead <= 0 ? ' disabled' : '') + '>&#8249;</button>'
+    + '<div class="ac-title">' + first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) + '</div>'
+    + '<button type="button" class="ac-nav" onclick="availCalNav(1)" aria-label="Next month"' + (monthsAhead >= 18 ? ' disabled' : '') + '>&#8250;</button></div>';
+  h += '<div class="ac-grid">' + ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => '<div class="ac-dow">' + d + '</div>').join('');
+  for (let i = 0; i < first.getDay(); i++) h += '<div></div>';
+  for (let d = 1; d <= days; d++) {
+    const key = availKey(_calY, _calM, d);
+    const unavailable = !!(_avail.blocked[key] || _avail.full[key]);
+    let cls = 'ac-day', state = 'available';
+    if (key < todayK) { cls += ' ac-past'; state = 'past'; }
+    else if (unavailable) { cls += ' ac-full'; state = 'fully booked'; }
+    else if (key === sel) { cls += ' ac-sel'; state = 'selected'; }
+    if (key === todayK) cls += ' ac-today';
+    h += '<button type="button" class="' + cls + '" ' + (state === 'past' ? 'disabled ' : '')
+      + 'aria-label="' + availLabel(key) + ', ' + state + '" onclick="availCalPick(\'' + key + '\')">' + d + '</button>';
+  }
+  h += '</div><div class="ac-legend"><span><i style="background:#fff;border:1px solid var(--border)"></i>Available</span>'
+    + '<span><i style="background:#f9d6d2;border:1px solid #e6a8a1"></i>Fully booked</span>'
+    + '<span><i style="background:var(--brown)"></i>Your date</span></div><div class="ac-note" id="acNote" role="status"></div>';
+  box.innerHTML = h;
+}
+availCalRender();
+availCalLoad();
+['input', 'change'].forEach(ev => { const e = document.getElementById('eventDate'); if (e) e.addEventListener(ev, availCalSync); });
+
 document.getElementById('eventDate').value = new Date().toISOString().split('T')[0];
 loadConfig();
 loadTestimonials();
@@ -2683,6 +2818,55 @@ function onClientAuthed(ctoken, profile) {
   if (state.step === 1) csGuide('signedin', p);
 }
 
+let _mbOpen = {};      // refs whose details are expanded (kept across re-renders)
+let _mbBusy = {};      // refs currently uploading
+function mbMoney(n){ return '₱' + (Number(n)||0).toLocaleString('en-PH'); }
+function mbThumb(u){ return /\/upload\//.test(u) ? u.replace('/upload/', '/upload/w_160,h_160,c_fill,q_auto/') : u; }
+function mbRow(label, val){ return val ? '<dt>' + esc(label) + '</dt><dd>' + esc(val) + '</dd>' : ''; }
+
+function mbPayHtml(b, i) {
+  const urls = (b.receiptUrls || []).filter(u => /^https:\/\//.test(u));
+  const thumbs = urls.length
+    ? '<div class="mb-thumbs">' + urls.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(mbThumb(u)) + '" alt="Payment image"></a>').join('') + '</div>'
+    : '';
+  if (b.canUploadReceipt) {
+    const busy = !!_mbBusy[b.ref];
+    return '<div class="mb-pay">'
+      + '<div style="font-size:.84rem;color:var(--brown);font-weight:600;">💳 Payment attachment</div>'
+      + '<div style="font-size:.76rem;color:var(--text-muted);margin:.15rem 0 .1rem;">Your booking is confirmed. Attach a photo or screenshot of your payment (GCash, bank transfer, or deposit slip). Up to 5 images at a time.</div>'
+      + (urls.length ? '<div style="font-size:.74rem;color:var(--text-muted);margin-top:.35rem;">Already attached (' + urls.length + '):</div>' + thumbs : '')
+      + '<input type="file" id="mbFile' + i + '" accept="image/*" multiple style="display:block;margin:.5rem 0;font-size:.8rem;max-width:100%;"' + (busy ? ' disabled' : '') + '/>'
+      + '<button class="btn btn-primary" id="mbUp' + i + '" style="padding:.5rem 1.1rem;font-size:.82rem;" onclick="mbUpload(' + i + ')"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Uploading…' : '📎 Upload payment') + '</button>'
+      + '<div class="mb-msg" id="mbMsg' + i + '"></div></div>';
+  }
+  let note;
+  if (b.status === 'Cancelled') note = 'This booking was cancelled, so payment upload is closed.';
+  else if (b.status === 'Done') note = 'This event is completed. Thank you for choosing Appetina!';
+  else note = '🔒 Payment attachment opens once your booking is <strong>Confirmed</strong>. We will confirm it shortly. Tap <strong>↻ Refresh</strong> above to check.';
+  return '<div class="mb-pay locked">' + note + (urls.length ? '<div style="margin-top:.4rem;">Attached payment images:</div>' + thumbs : '') + '</div>';
+}
+
+function mbDetailHtml(b, i) {
+  const menu = [['Beef', b.beef], ['Fish', b.fish], ['Chicken', b.chicken], ['Vegetable', b.veggie], ['Pasta', b.pasta], ['Desserts', b.desserts], ['Drinks', b.drinks]]
+    .filter(m => m[1] && m[1] !== 'No' && m[1] !== '-');
+  const lechon = b.lechon && b.lechon !== 'No' ? b.lechon : '';
+  return '<div class="mb-detail">'
+    + '<div class="mb-sec">Event</div><dl class="mb-grid">'
+    + mbRow('Reference', b.ref) + mbRow('Status', b.status) + mbRow('Booked on', b.booked)
+    + mbRow('Event type', b.eventType) + mbRow('Occasion', b.occasion)
+    + mbRow('Date', b.date) + mbRow('Time', b.time) + mbRow('Venue', b.venue) + mbRow('Color motif', b.motif)
+    + mbRow('Package', b.package) + mbRow('Guests', b.pax ? String(b.pax) : '')
+    + mbRow('Booked under', b.client) + mbRow('Contact', b.contact)
+    + '</dl>'
+    + ((menu.length || lechon || b.addons) ? '<div class="mb-sec">Menu & add-ons</div><dl class="mb-grid">'
+        + menu.map(m => mbRow(m[0], m[1])).join('') + mbRow('Lechon', lechon) + mbRow('Add-ons', b.addons) + '</dl>' : '')
+    + (b.notes ? '<div class="mb-sec">Your notes</div><div style="font-size:.82rem;">' + esc(b.notes) + '</div>' : '')
+    + '<div class="mb-sec">Payment</div>'
+    + '<div class="mb-money"><div><b>' + mbMoney(b.total) + '</b><span>Total</span></div><div><b>' + mbMoney(b.down) + '</b><span>Down payment</span></div><div><b>' + mbMoney(b.balance) + '</b><span>Balance</span></div></div>'
+    + '<div style="margin-top:.6rem;">' + mbPayHtml(b, i) + '</div>'
+    + '</div>';
+}
+
 function renderMyBookings(profile) {
   const panel = document.getElementById('myBookingsPanel');
   const list = document.getElementById('myBookingsList');
@@ -2690,15 +2874,81 @@ function renderMyBookings(profile) {
   if (!hist.length) { panel.style.display = 'none'; return; }
   const STC = { 'NEW':'#8a7050','Confirmed':'#6b8e4e','Done':'#C9A84C','Cancelled':'#c0603a' };
   list.innerHTML = hist.map((b, i) => `
-    <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:0.7rem 0.9rem;display:flex;align-items:center;gap:0.7rem;flex-wrap:wrap;">
-      <div style="flex:1;min-width:160px;">
-        <div style="font-weight:600;font-size:0.9rem;color:var(--brown);">${esc(b.eventType||b.occasion||'Event')} · ${esc(b.date)}${b.time?' · '+esc(b.time):''}</div>
-        <div style="font-size:0.74rem;color:var(--text-muted);">${esc(b.package||'')}${b.pax?' · '+b.pax+' pax':''}${b.venue?' · '+esc(b.venue):''}</div>
-        <div style="font-size:0.7rem;color:${STC[b.status]||'#8a7050'};font-weight:700;margin-top:0.15rem;">${esc(b.status||'')} · Ref ${esc(b.ref)}</div>
+    <div class="mb-card${_mbOpen[b.ref] ? ' open' : ''}" id="mbCard${i}">
+      <div class="mb-head">
+        <div style="flex:1;min-width:160px;">
+          <div style="font-weight:600;font-size:0.9rem;color:var(--brown);">${esc(b.eventType||b.occasion||'Event')} · ${esc(b.date)}${b.time?' · '+esc(b.time):''}</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);">${esc(b.package||'')}${b.pax?' · '+b.pax+' pax':''}${b.venue?' · '+esc(b.venue):''}</div>
+          <div style="font-size:0.7rem;color:${STC[b.status]||'#8a7050'};font-weight:700;margin-top:0.15rem;">${esc(b.status||'')} · Ref ${esc(b.ref)}${b.canUploadReceipt ? ' · 💳 payment open' : ''}</div>
+        </div>
+        <div class="mb-btns">
+          <button class="mb-btn" onclick="mbToggle(${i})" id="mbTog${i}">${_mbOpen[b.ref] ? 'Hide details ▴' : 'View details ▾'}</button>
+          <button class="btn btn-primary" style="padding:0.45rem 0.9rem;font-size:0.8rem;" onclick="repeatBooking(${i})">🔁 Repeat</button>
+        </div>
       </div>
-      <button class="btn btn-primary" style="padding:0.5rem 1rem;font-size:0.82rem;" onclick="repeatBooking(${i})">🔁 Repeat</button>
+      ${mbDetailHtml(b, i)}
     </div>`).join('');
   panel.style.display = 'block';
+}
+
+function mbToggle(i) {
+  const p = _client && _client.profile; if (!p || !p.history || !p.history[i]) return;
+  const ref = p.history[i].ref;
+  _mbOpen[ref] = !_mbOpen[ref];
+  const card = document.getElementById('mbCard' + i), btn = document.getElementById('mbTog' + i);
+  if (card) card.classList.toggle('open', !!_mbOpen[ref]);
+  if (btn) btn.textContent = _mbOpen[ref] ? 'Hide details ▴' : 'View details ▾';
+}
+
+async function mbRefresh() {
+  if (!_client || !_client.ctoken) return;
+  try {
+    const json = await apFetch(GAS_URL + '?action=clientProfile&ctoken=' + encodeURIComponent(_client.ctoken) + '&ts=' + Date.now());
+    if (json && json.success && json.profile) { _client.profile = json.profile; renderMyBookings(json.profile); showToast('✅ Bookings refreshed', 'green'); }
+    else if (json && json.authRequired) showToast('Please sign in again.', 'red');
+  } catch (e) { showToast('Could not refresh right now. Please try again.', 'red'); }
+}
+
+async function mbUpload(i) {
+  const p = _client && _client.profile; if (!p || !p.history || !p.history[i]) return;
+  const b = p.history[i];
+  const msg = document.getElementById('mbMsg' + i), input = document.getElementById('mbFile' + i), btn = document.getElementById('mbUp' + i);
+  const say = (t, c) => { if (msg) { msg.textContent = t; msg.style.color = c || 'var(--text-muted)'; } };
+  if (_mbBusy[b.ref]) return;
+  const files = input ? Array.from(input.files || []) : [];
+  if (!files.length) { say('Please choose a photo or screenshot of your payment first.', '#c0603a'); return; }
+  if (files.length > 5) { say('Please choose up to 5 images at a time.', '#c0603a'); return; }
+  const bad = files.find(f => !/^image\//.test(f.type) || f.size > 10 * 1024 * 1024);
+  if (bad) { say('"' + bad.name + '" is not an image under 10 MB.', '#c0603a'); return; }
+  _mbBusy[b.ref] = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; } if (input) input.disabled = true;
+  try {
+    const urls = [];
+    for (let k = 0; k < files.length; k++) {
+      say('Uploading image ' + (k + 1) + ' of ' + files.length + '…');
+      const u = await uploadToCloudinary(files[k], b.ref + '_pay' + Date.now().toString(36) + k);
+      if (u) urls.push(u);
+    }
+    if (!urls.length) throw new Error('Upload failed');
+    say('Saving to your booking…');
+    const json = await apFetch(GAS_URL + '?action=clientAddReceipts&ctoken=' + encodeURIComponent(_client.ctoken)
+      + '&ref=' + encodeURIComponent(b.ref) + '&urls=' + encodeURIComponent(urls.join('\n')), undefined, 2);
+    if (json && json.success) {
+      b.receiptUrls = json.urls || b.receiptUrls;
+      _mbOpen[b.ref] = true;
+      _mbBusy[b.ref] = false;
+      renderMyBookings(p);
+      showToast('✅ Payment attached. We will verify it shortly. Thank you!', 'green');
+      return;
+    }
+    if (json && json.notConfirmed) { b.canUploadReceipt = false; _mbOpen[b.ref] = true; _mbBusy[b.ref] = false; renderMyBookings(p); showToast('Payment upload opens once your booking is Confirmed.', 'red'); return; }
+    if (json && json.authRequired) { say('Your session expired. Please sign in again.', '#c0603a'); }
+    else say((json && json.error) || 'Could not save the payment. Please try again.', '#c0603a');
+  } catch (e) {
+    say('Upload did not finish. Please check your connection and try again.', '#c0603a');
+  }
+  _mbBusy[b.ref] = false;
+  if (btn) { btn.disabled = false; btn.textContent = '📎 Upload payment'; } if (input) input.disabled = false;
 }
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -2769,7 +3019,7 @@ function clientSignOut() {
   try { localStorage.removeItem('apClientToken'); } catch(e){}
   document.body.classList.remove('authed');
   document.getElementById('authWelcome').style.display = 'none';
-  const mb = document.getElementById('myBookingsPanel'); if (mb) mb.style.display = 'none';
+  const mb = document.getElementById('myBookingsPanel'); if (mb) mb.style.display = 'none'; _mbOpen = {}; _mbBusy = {};
   // Clear anything a previous client's session prefilled, so the next person
   // (guest or a different client logging in) starts from a clean form.
   ['clientName','clientEmail','clientContact','eventVenue'].forEach(id => {
